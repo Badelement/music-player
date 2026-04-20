@@ -3,6 +3,7 @@ export class AudioService {
   private audioElement: HTMLAudioElement | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private gainNode: GainNode | null = null;
+  private playPromise: Promise<void> | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -17,19 +18,32 @@ export class AudioService {
 
   async load(url: string): Promise<void> {
     if (!this.audioElement) return;
+    await this.pause();
     this.audioElement.src = url;
     await this.audioElement.load();
   }
 
   async play(): Promise<void> {
     if (!this.audioElement || !this.audioContext) return;
+
+    if (this.playPromise) {
+      await this.playPromise.catch(() => {});
+    }
+
     if (this.audioContext.state === 'suspended') {
       await this.audioContext.resume();
     }
-    await this.audioElement.play();
+
+    this.playPromise = this.audioElement.play();
+    await this.playPromise.catch(() => {});
+    this.playPromise = null;
   }
 
-  pause(): void {
+  async pause(): Promise<void> {
+    if (this.playPromise) {
+      await this.playPromise.catch(() => {});
+      this.playPromise = null;
+    }
     this.audioElement?.pause();
   }
 

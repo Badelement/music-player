@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { Track } from '../types';
 import { StorageService } from '../services/StorageService';
 import type { FileService as FileServiceType } from '../services/FileService';
+import { usePlayerStore } from './playerStore';
+import { usePlaylistStore } from './playlistStore';
 
 interface LibraryState {
   tracks: Track[];
@@ -90,6 +92,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const trackToDelete = get().tracks.find((track) => track.id === id);
     await storageService.deleteTrack(id);
     await storageService.deleteFile(id);
+    usePlayerStore.getState().removeTrack(id);
+    await usePlaylistStore.getState().removeTrackFromAllPlaylists(id);
     set({ tracks: get().tracks.filter(t => t.id !== id) });
 
     if (trackToDelete) {

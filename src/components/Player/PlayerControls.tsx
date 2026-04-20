@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/playerStore';
 import { AudioService } from '@/services/AudioService';
-import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle, Volume2, VolumeX } from 'lucide-react';
 
 const audioService = new AudioService();
 
@@ -17,6 +17,7 @@ export default function PlayerControls() {
     repeatMode,
     setIsPlaying,
     setCurrentTime,
+    setVolume,
     toggleShuffle,
     setRepeatMode,
     playNext,
@@ -26,13 +27,29 @@ export default function PlayerControls() {
   const progressRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (currentTrack) {
-      audioService.load(currentTrack.fileUrl);
-      if (isPlaying) {
-        audioService.play();
+    let isCancelled = false;
+
+    const syncTrack = async () => {
+      if (!currentTrack) {
+        await audioService.pause();
+        setCurrentTime(0);
+        return;
       }
-    }
-  }, [currentTrack]);
+
+      setCurrentTime(0);
+      await audioService.load(currentTrack.fileUrl);
+
+      if (!isCancelled && usePlayerStore.getState().isPlaying) {
+        await audioService.play();
+      }
+    };
+
+    void syncTrack();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [currentTrack, setCurrentTime]);
 
   useEffect(() => {
     if (isPlaying) {
@@ -53,10 +70,58 @@ export default function PlayerControls() {
         audioService.seek(0);
         audioService.play();
       } else {
-        playNext();
+        const { queue, queueIndex } = usePlayerStore.getState();
+        const isLastTrack = queueIndex >= queue.length - 1;
+
+        if (!isLastTrack || repeatMode === 'all') {
+          playNext();
+        } else {
+          setIsPlaying(false);
+          setCurrentTime(0);
+        }
       }
     });
-  }, [repeatMode, setCurrentTime, playNext]);
+  }, [repeatMode, setCurrentTime, playNext, setIsPlaying]);
+
+  useEffect(() => {
+    const handleKeyPress = (e: KeyboardEvent) => {
+      // Ignore if user is typing in an input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
+      switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          setIsPlaying(!isPlaying);
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          playPrevious();
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          playNext();
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          setVolume(Math.min(1, volume + 0.1));
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          setVolume(Math.max(0, volume - 0.1));
+          break;
+        case 'm':
+        case 'M':
+          e.preventDefault();
+          setVolume(volume > 0 ? 0 : 1);
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyPress);
+    return () => window.removeEventListener('keydown', handleKeyPress);
+  }, [isPlaying, playNext, playPrevious, setIsPlaying, setVolume, volume]);
 
   const togglePlay = () => setIsPlaying(!isPlaying);
 
@@ -79,6 +144,15 @@ export default function PlayerControls() {
     const modes: ('off' | 'all' | 'one')[] = ['off', 'all', 'one'];
     const currentIndex = modes.indexOf(repeatMode);
     setRepeatMode(modes[(currentIndex + 1) % modes.length]);
+  };
+
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newVolume = parseFloat(e.target.value);
+    setVolume(newVolume);
+  };
+
+  const toggleMute = () => {
+    setVolume(volume > 0 ? 0 : 1);
   };
 
   if (!currentTrack) {
@@ -132,7 +206,23 @@ export default function PlayerControls() {
             </button>
           </div>
 
-          <div className="flex-1" />
+          <div className="flex-1 flex items-center justify-end gap-2">
+            <button
+              onClick={toggleMute}
+              className="p-2 rounded-full hover:bg-gray-800 text-gray-400"
+            >
+              {volume > 0 ? <Volume2 size={20} /> : <VolumeX size={20} />}
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={volume}
+              onChange={handleVolumeChange}
+              className="w-24 h-1 bg-gray-700 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:border-0"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">

@@ -71,6 +71,16 @@ export default function PlaylistPanel() {
       </div>
 
       <div className="flex-1 overflow-y-auto">
+        <div
+          onClick={() => setCurrentPlaylist(null)}
+          className={`p-4 cursor-pointer hover:bg-gray-800 ${
+            currentPlaylist === null ? 'bg-gray-800' : ''
+          }`}
+        >
+          <div className="font-medium text-white truncate">All Tracks</div>
+          <div className="text-xs text-gray-400">{tracks.length} tracks</div>
+        </div>
+
         {playlists.map((playlist) => {
           const playlistTracks = getPlaylistTracks(playlist.trackIds);
           return (
@@ -84,7 +94,7 @@ export default function PlaylistPanel() {
               <div className="flex items-center justify-between">
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-white truncate">{playlist.name}</div>
-                  <div className="text-xs text-gray-400">{playlist.trackIds.length} tracks</div>
+                  <div className="text-xs text-gray-400">{playlistTracks.length} tracks</div>
                 </div>
                 <button
                   onClick={(e) => handleDelete(playlist.id, e)}

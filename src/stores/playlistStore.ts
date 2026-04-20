@@ -12,10 +12,13 @@ interface PlaylistState {
   renamePlaylist: (id: string, name: string) => Promise<void>;
   addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<void>;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>;
+  removeTrackFromAllPlaylists: (trackId: string) => Promise<void>;
   setCurrentPlaylist: (playlist: Playlist | null) => void;
 }
 
 const storageService = new StorageService();
+const syncCurrentPlaylist = (playlists: Playlist[], currentPlaylist: Playlist | null) =>
+  currentPlaylist ? playlists.find((playlist) => playlist.id === currentPlaylist.id) ?? null : null;
 
 export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   playlists: [],
@@ -24,7 +27,7 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   loadPlaylists: async () => {
     await storageService.init();
     const playlists = await storageService.getPlaylists();
-    set({ playlists });
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
   },
 
   createPlaylist: async (name: string) => {
@@ -37,42 +40,64 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
     };
 
     const playlists = [...get().playlists, playlist];
-    set({ playlists });
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
     await storageService.savePlaylists(playlists);
   },
 
   deletePlaylist: async (id: string) => {
     await storageService.deletePlaylist(id);
-    set({ playlists: get().playlists.filter(p => p.id !== id) });
+    const playlists = get().playlists.filter((playlist) => playlist.id !== id);
+    const currentPlaylist = get().currentPlaylist?.id === id
+      ? null
+      : syncCurrentPlaylist(playlists, get().currentPlaylist);
+
+    set({ playlists, currentPlaylist });
   },
 
   renamePlaylist: async (id: string, name: string) => {
-    const playlists = get().playlists.map(p =>
-      p.id === id ? { ...p, name, updatedAt: Date.now() } : p
+    const playlists = get().playlists.map((playlist) =>
+      playlist.id === id ? { ...playlist, name, updatedAt: Date.now() } : playlist
     );
-    set({ playlists });
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
     await storageService.savePlaylists(playlists);
   },
 
   addTrackToPlaylist: async (playlistId: string, trackId: string) => {
-    const playlists = get().playlists.map(p =>
-      p.id === playlistId
-        ? { ...p, trackIds: [...p.trackIds, trackId], updatedAt: Date.now() }
-        : p
+    const playlists = get().playlists.map((playlist) =>
+      playlist.id === playlistId
+        ? {
+            ...playlist,
+            trackIds: playlist.trackIds.includes(trackId) ? playlist.trackIds : [...playlist.trackIds, trackId],
+            updatedAt: Date.now(),
+          }
+        : playlist
     );
-    set({ playlists });
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
     await storageService.savePlaylists(playlists);
   },
 
   removeTrackFromPlaylist: async (playlistId: string, trackId: string) => {
-    const playlists = get().playlists.map(p =>
-      p.id === playlistId
-        ? { ...p, trackIds: p.trackIds.filter(id => id !== trackId), updatedAt: Date.now() }
-        : p
+    const playlists = get().playlists.map((playlist) =>
+      playlist.id === playlistId
+        ? { ...playlist, trackIds: playlist.trackIds.filter((id) => id !== trackId), updatedAt: Date.now() }
+        : playlist
     );
-    set({ playlists });
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
     await storageService.savePlaylists(playlists);
   },
 
-  setCurrentPlaylist: (playlist) => set({ currentPlaylist: playlist }),
+  removeTrackFromAllPlaylists: async (trackId: string) => {
+    const playlists = get().playlists.map((playlist) =>
+      playlist.trackIds.includes(trackId)
+        ? { ...playlist, trackIds: playlist.trackIds.filter((id) => id !== trackId), updatedAt: Date.now() }
+        : playlist
+    );
+
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
+    await storageService.savePlaylists(playlists);
+  },
+
+  setCurrentPlaylist: (playlist) => set({
+    currentPlaylist: playlist ? get().playlists.find((item) => item.id === playlist.id) ?? playlist : null,
+  }),
 }));

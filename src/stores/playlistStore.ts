@@ -10,6 +10,7 @@ interface PlaylistState {
   createPlaylist: (name: string) => Promise<void>;
   deletePlaylist: (id: string) => Promise<void>;
   renamePlaylist: (id: string, name: string) => Promise<void>;
+  reorderTracks: (playlistId: string, fromIndex: number, toIndex: number) => Promise<void>;
   addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<void>;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>;
   removeTrackFromAllPlaylists: (trackId: string) => Promise<void>;
@@ -57,6 +58,21 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   renamePlaylist: async (id: string, name: string) => {
     const playlists = get().playlists.map((playlist) =>
       playlist.id === id ? { ...playlist, name, updatedAt: Date.now() } : playlist
+    );
+    set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
+    await storageService.savePlaylists(playlists);
+  },
+
+  reorderTracks: async (playlistId: string, fromIndex: number, toIndex: number) => {
+    const playlist = get().playlists.find((p) => p.id === playlistId);
+    if (!playlist) return;
+
+    const newTrackIds = [...playlist.trackIds];
+    const [movedId] = newTrackIds.splice(fromIndex, 1);
+    newTrackIds.splice(toIndex, 0, movedId);
+
+    const playlists = get().playlists.map((p) =>
+      p.id === playlistId ? { ...p, trackIds: newTrackIds, updatedAt: Date.now() } : p
     );
     set({ playlists, currentPlaylist: syncCurrentPlaylist(playlists, get().currentPlaylist) });
     await storageService.savePlaylists(playlists);

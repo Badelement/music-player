@@ -2,10 +2,12 @@
 
 import { useRef, useState } from 'react';
 import { useLibraryStore } from '@/stores/libraryStore';
+import { useUIStore } from '@/stores/uiStore';
 import { Upload } from 'lucide-react';
 
 export default function FileUpload() {
   const { addTrack } = useLibraryStore();
+  const showToast = useUIStore((state) => state.showToast);
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -15,7 +17,11 @@ export default function FileUpload() {
         await addTrack(files[i]);
       } catch (error) {
         console.error('Failed to add track:', error);
-        alert(`Failed to add ${files[i].name}`);
+        showToast({
+          title: 'Upload failed',
+          message: `Could not add ${files[i].name}.`,
+          tone: 'error',
+        });
       }
     }
 
@@ -54,23 +60,29 @@ export default function FileUpload() {
   };
 
   return (
-    <div className="p-8">
+    <div className="px-8 pt-8 pb-4">
       <label
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center w-full h-64 border-2 border-dashed rounded-lg cursor-pointer transition-colors ${
+        className={`group relative flex flex-col items-center justify-center w-full h-56 border-2 border-dashed rounded-2xl cursor-pointer transition-all duration-300 ${
           isDragging
-            ? 'border-blue-500 bg-blue-500/10'
-            : 'border-gray-700 hover:bg-gray-800'
+            ? 'border-blue-500 bg-blue-500/5 scale-[1.02]'
+            : 'border-[#2a2a2a] hover:border-[#3a3a3a] hover:bg-[#121212]'
         }`}
       >
-        <div className="flex flex-col items-center justify-center pt-5 pb-6">
-          <Upload className={`w-12 h-12 mb-4 ${isDragging ? 'text-blue-400' : 'text-gray-400'}`} />
-          <p className="mb-2 text-sm text-gray-400">
-            <span className="font-semibold">Click to upload</span> or drag and drop
+        <div className="flex flex-col items-center justify-center">
+          <div className={`p-4 rounded-full mb-4 transition-all duration-300 ${
+            isDragging
+              ? 'bg-blue-500/20 scale-110'
+              : 'bg-[#1a1a1a] group-hover:bg-[#2a2a2a]'
+          }`}>
+            <Upload className={`w-8 h-8 transition-colors ${isDragging ? 'text-blue-400' : 'text-[#737373] group-hover:text-[#a1a1a1]'}`} />
+          </div>
+          <p className="mb-2 text-sm text-[#a1a1a1] font-medium">
+            <span className="text-white">Click to upload</span> or drag and drop
           </p>
-          <p className="text-xs text-gray-500">MP3, WAV, OGG, M4A</p>
+          <p className="text-xs text-[#737373] tracking-wide">MP3 · WAV · OGG · M4A</p>
         </div>
         <input
           ref={inputRef}

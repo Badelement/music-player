@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Track, RepeatMode } from '../types';
+import { EQ_BANDS } from '@/services/AudioService';
 
 interface PlayerState {
   currentTrack: Track | null;
@@ -11,6 +12,8 @@ interface PlayerState {
   queue: Track[];
   queueIndex: number;
   history: number[];
+  playbackRate: number;
+  equalizerBands: number[];
 
   setCurrentTrack: (track: Track) => void;
   setIsPlaying: (isPlaying: boolean) => void;
@@ -19,10 +22,27 @@ interface PlayerState {
   toggleShuffle: () => void;
   setRepeatMode: (mode: RepeatMode) => void;
   setQueue: (tracks: Track[], startIndex?: number) => void;
+  restoreSession: (session: {
+    queue: Track[];
+    queueIndex: number;
+    currentTime: number;
+    volume: number;
+    isShuffle: boolean;
+    repeatMode: RepeatMode;
+    isPlaying: boolean;
+    playbackRate?: number;
+    equalizerBands?: number[];
+  }) => void;
   removeTrack: (id: string) => void;
   playNext: () => void;
   playPrevious: () => void;
+  setPlaybackRate: (rate: number) => void;
+  setEqualizerBand: (bandIndex: number, gain: number) => void;
+  setEqualizerBands: (gains: number[]) => void;
+  resetEqualizer: () => void;
 }
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const getRandomIndex = (length: number, currentIndex: number) => {
   if (length <= 1) {
@@ -53,6 +73,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   queue: [],
   queueIndex: -1,
   history: [],
+  playbackRate: 1,
+  equalizerBands: new Array(EQ_BANDS.length).fill(0),
 
   setCurrentTrack: (track) => {
     const { queue, history } = get();
@@ -83,6 +105,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTrack: tracks[queueIndex],
       currentTime: 0,
       history: [queueIndex],
+    });
+  },
+  restoreSession: ({ queue, queueIndex, currentTime, volume, isShuffle, repeatMode, isPlaying, playbackRate, equalizerBands }) => {
+    const hasQueue = queue.length > 0;
+    const normalizedQueueIndex = hasQueue ? clamp(queueIndex, 0, queue.length - 1) : -1;
+
+    set({
+      queue,
+      queueIndex: normalizedQueueIndex,
+      currentTrack: normalizedQueueIndex >= 0 ? queue[normalizedQueueIndex] : null,
+      currentTime: normalizedQueueIndex >= 0 ? Math.max(0, currentTime) : 0,
+      volume: clamp(volume, 0, 1),
+      isShuffle,
+      repeatMode,
+      isPlaying: normalizedQueueIndex >= 0 ? isPlaying : false,
+      history: normalizedQueueIndex >= 0 ? [normalizedQueueIndex] : [],
+      playbackRate: playbackRate ? clamp(playbackRate, 0.25, 2) : 1,
+      equalizerBands: equalizerBands && equalizerBands.length === EQ_BANDS.length
+        ? equalizerBands.map(gain => clamp(gain, -12, 12))
+        : new Array(EQ_BANDS.length).fill(0),
     });
   },
 
@@ -203,4 +245,23 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       history: [prevIndex],
     });
   },
+
+  setPlaybackRate: (rate) => set({ playbackRate: clamp(rate, 0.25, 2) }),
+
+  setEqualizerBand: (bandIndex, gain) => {
+    const { equalizerBands } = get();
+    if (bandIndex >= 0 && bandIndex < equalizerBands.length) {
+      const newBands = [...equalizerBands];
+      newBands[bandIndex] = clamp(gain, -12, 12);
+      set({ equalizerBands: newBands });
+    }
+  },
+
+  setEqualizerBands: (gains) => {
+    if (gains.length === EQ_BANDS.length) {
+      set({ equalizerBands: gains.map(gain => clamp(gain, -12, 12)) });
+    }
+  },
+
+  resetEqualizer: () => set({ equalizerBands: new Array(EQ_BANDS.length).fill(0) }),
 }));

@@ -1,15 +1,21 @@
 import { Track } from '../types';
 
+type ParsedPicture = {
+  data: number[] | Uint8Array;
+  format: string;
+};
+
 type ParsedTags = {
   title?: string;
   artist?: string;
   album?: string;
-  picture?: unknown;
+  picture?: ParsedPicture;
+  lyrics?: string | { lyrics?: string };
 };
 
 type MediaTagsModule = {
   read: (
-    file: File,
+    file: Blob,
     callbacks: {
       onSuccess: (tag: { tags: ParsedTags }) => void;
       onError: () => void;
@@ -34,20 +40,41 @@ const loadJsMediaTags = async (): Promise<MediaTagsModule> => {
 };
 
 export class FileService {
-  async parseFile(file: File): Promise<Omit<Track, 'id' | 'fileUrl' | 'coverUrl'>> {
+  async parseFile(file: File): Promise<{
+    metadata: Omit<Track, 'id' | 'fileUrl'>;
+    lyrics?: string;
+  }> {
     const tags = await this.extractTags(file);
     const duration = await this.getDuration(file);
+    const coverUrl = tags.picture ? await this.pictureToDataUrl(tags.picture) : undefined;
+    const lyrics = this.extractLyrics(tags.lyrics);
 
     return {
-      title: tags.title || file.name.replace(/\.[^/.]+$/, ''),
-      artist: tags.artist || 'Unknown Artist',
-      album: tags.album || 'Unknown Album',
-      duration,
-      addedAt: Date.now(),
+      metadata: {
+        title: tags.title || file.name.replace(/\.[^/.]+$/, ''),
+        artist: tags.artist || 'Unknown Artist',
+        album: tags.album || 'Unknown Album',
+        coverUrl,
+        duration,
+        addedAt: Date.now(),
+      },
+      lyrics,
     };
   }
 
-  private async extractTags(file: File): Promise<ParsedTags> {
+  async extractArtworkAndLyrics(file: Blob): Promise<{
+    coverUrl?: string;
+    lyrics?: string;
+  }> {
+    const tags = await this.extractTags(file);
+
+    return {
+      coverUrl: tags.picture ? await this.pictureToDataUrl(tags.picture) : undefined,
+      lyrics: this.extractLyrics(tags.lyrics),
+    };
+  }
+
+  private async extractTags(file: Blob): Promise<ParsedTags> {
     try {
       const jsmediatags = await loadJsMediaTags();
 
@@ -71,16 +98,54 @@ export class FileService {
     }
   }
 
-  private getDuration(file: File): Promise<number> {
+  private getDuration(file: Blob): Promise<number> {
     return new Promise((resolve) => {
       const audio = new Audio();
+      const objectUrl = URL.createObjectURL(file);
+
       audio.onloadedmetadata = () => {
         resolve(audio.duration);
-        URL.revokeObjectURL(audio.src);
+        URL.revokeObjectURL(objectUrl);
       };
-      audio.onerror = () => resolve(0);
-      audio.src = URL.createObjectURL(file);
+      audio.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(0);
+      };
+      audio.src = objectUrl;
     });
+  }
+
+  private pictureToDataUrl(picture: ParsedPicture): Promise<string | undefined> {
+    if (typeof window === 'undefined') {
+      return Promise.resolve(undefined);
+    }
+
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      const bytes = picture.data instanceof Uint8Array ? picture.data : new Uint8Array(picture.data);
+      const arrayBuffer = new Uint8Array(Array.from(bytes)).buffer;
+      const blob = new Blob([arrayBuffer], { type: picture.format || 'image/jpeg' });
+
+      reader.onload = () => {
+        resolve(typeof reader.result === 'string' ? reader.result : undefined);
+      };
+      reader.onerror = () => resolve(undefined);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  private extractLyrics(rawLyrics?: string | { lyrics?: string }) {
+    if (typeof rawLyrics === 'string') {
+      const trimmedLyrics = rawLyrics.trim();
+      return trimmedLyrics || undefined;
+    }
+
+    if (rawLyrics && typeof rawLyrics === 'object' && typeof rawLyrics.lyrics === 'string') {
+      const trimmedLyrics = rawLyrics.lyrics.trim();
+      return trimmedLyrics || undefined;
+    }
+
+    return undefined;
   }
 
   validateFile(file: File): boolean {

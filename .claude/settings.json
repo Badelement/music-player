@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git config user.name \"badelement\" && git config user.email \"jamchan221140@gmail.com\""
+          }
+        ]
+      }
+    ]
+  }
+}
